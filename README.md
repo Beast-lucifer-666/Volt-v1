@@ -14,7 +14,16 @@ Volt-v1 is a modern Android application designed for real-time monitoring and co
 
 ## 📱 Screenshots
 
-*(Coming Soon)*
+<p align="center">
+  <img src="screenshots/home.png" width="220" alt="Home Screen" />
+  <img src="screenshots/relays.png" width="220" alt="Relay Control" />
+  <img src="screenshots/analytics.png" width="220" alt="Analytics" />
+  <img src="screenshots/alerts.png" width="220" alt="Alerts" />
+</p>
+
+| Home Dashboard | Relay Control | Analytics | Alerts & Status |
+| :---: | :---: | :---: | :---: |
+| Real-time energy monitoring & live power metrics | Remote appliance toggles & instant wattage tracking | Historical graphs & active power/frequency charts | Live sensor health & voltage safety status |
 
 ## 🛠️ Tech Stack
 
