@@ -24,7 +24,6 @@ public class MonitoringService extends Service {
 
     private static final String CHANNEL_ID = "MonitoringServiceChannel";
     private static final String CRITICAL_CHANNEL_ID = "CriticalAlertsChannel";
-    private boolean isVoltageDip = false;
     private EnergyRepository repository;
     private final Observer<Double> voltageObserver = this::checkVoltage;
 
@@ -94,18 +93,33 @@ public class MonitoringService extends Service {
 
     private void checkVoltage(Double currentVoltage) {
         if (currentVoltage == null) return;
-        
-        if (currentVoltage > 10 && currentVoltage < 100) {
-            if (!isVoltageDip) {
-                isVoltageDip = true;
-                showCriticalNotification("Critical Low Voltage", 
-                    "Voltage dropped to " + String.format(Locale.getDefault(), "%.0fV", currentVoltage) + "! Protect your appliances.");
+
+        SharedPreferences prefs = getSharedPreferences("VoltageAlertPrefs", MODE_PRIVATE);
+        String lastState = prefs.getString("alert_state", "NORMAL");
+
+        if (currentVoltage <= 5.0) {
+            // 0V / No connection / offline
+            prefs.edit().putString("alert_state", "NORMAL").apply();
+        } else if (currentVoltage <= 185.0) {
+            // Critical Low Voltage (<= 185V): Scream error, shut off devices, lock out
+            if (!"CRITICAL".equals(lastState)) {
+                prefs.edit().putString("alert_state", "CRITICAL").apply();
+                showCriticalNotification("CRITICAL LOW VOLTAGE",
+                        "Voltage dropped to " + String.format(Locale.getDefault(), "%.1fV", currentVoltage) + "! Shutting down all devices for protection.");
+                if (repository != null) {
+                    repository.killAll();
+                }
             }
-        } else if (currentVoltage <= 10) {
-            // Power is likely killed or device is offline
-            if (isVoltageDip) isVoltageDip = false; 
+        } else if (currentVoltage <= 190.0) {
+            // Low Voltage Warning (<= 190V)
+            if (!"WARNING".equals(lastState) && !"CRITICAL".equals(lastState)) {
+                prefs.edit().putString("alert_state", "WARNING").apply();
+                showCriticalNotification("Low Voltage Warning",
+                        "Voltage is low at " + String.format(Locale.getDefault(), "%.1fV", currentVoltage) + ". Monitor closely.");
+            }
         } else {
-            isVoltageDip = false;
+            // Normal voltage (> 190V)
+            prefs.edit().putString("alert_state", "NORMAL").apply();
         }
     }
 

@@ -15,7 +15,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.List;
+import java.util.Locale;
 import android.content.SharedPreferences;
+import android.widget.Toast;
+
 import com.energy.volt.feature.alerts.Alert;
 
 public class EnergyRepository {
@@ -83,6 +86,22 @@ public class EnergyRepository {
         this.appContext = context.getApplicationContext();
         SharedPreferences prefs = appContext.getSharedPreferences("UserPrefs", Context.MODE_PRIVATE);
         monthlyBudget = prefs.getFloat("monthly_budget", 2500f);
+
+        // Purge corrupted / massive test energy data from UsagePrefs if present
+        SharedPreferences usagePrefs = appContext.getSharedPreferences("UsagePrefs", Context.MODE_PRIVATE);
+        boolean hasCorruptedData = false;
+        for (int i = 0; i < 6; i++) {
+            if (usagePrefs.getFloat("slot_" + i, 0f) > 500.0f) {
+                hasCorruptedData = true;
+                break;
+            }
+        }
+        if (usagePrefs.getFloat("last_seen_e", 0f) > 500.0f) {
+            hasCorruptedData = true;
+        }
+        if (hasCorruptedData) {
+            usagePrefs.edit().clear().apply();
+        }
 
         List<Float> initLive = new ArrayList<>();
         for (int i = 0; i < 50; i++) initLive.add(0f);
@@ -312,6 +331,9 @@ public class EnergyRepository {
     }
 
     private List<Float> getPeriodDataFor(Period period, double e) {
+        if (e > 500.0) {
+            e = 0.800;
+        }
         if (appContext == null) {
             List<Float> empty = new ArrayList<>();
             for (int i = 0; i < (period == Period.WEEK ? 7 : 6); i++) empty.add(0f);
@@ -367,6 +389,9 @@ public class EnergyRepository {
             // Only increment the slot when energy ACTUALLY rises!
             if (e > lastSeenE) {
                 float delta = (float) (e - lastSeenE);
+                if (delta > 20.0f) {
+                    delta = 0.01f;
+                }
                 float currentSlotVal = prefs.getFloat("slot_" + currentSlot, 0f);
                 prefs.edit()
                      .putFloat("slot_" + currentSlot, currentSlotVal + delta)
@@ -425,6 +450,14 @@ public class EnergyRepository {
     }
 
     public void setRelay(int relayNum, boolean on) {
+        Double currentVoltage = voltage.getValue();
+        if (on && currentVoltage != null && currentVoltage > 5.0 && currentVoltage <= 185.0) {
+            new Handler(Looper.getMainLooper()).post(() ->
+                Toast.makeText(appContext, "Safety Lockout: Cannot turn on appliances while voltage is critical (" + String.format(Locale.getDefault(), "%.1fV", currentVoltage) + " <= 185V)!", Toast.LENGTH_LONG).show()
+            );
+            return;
+        }
+
         rootRef.child("commands").child("relay" + relayNum).setValue(on);
         
         // Optimistic update for better UI responsiveness

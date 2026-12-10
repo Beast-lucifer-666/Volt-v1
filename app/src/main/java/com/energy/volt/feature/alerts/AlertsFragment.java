@@ -12,6 +12,7 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.activity.result.ActivityResultLauncher;
@@ -80,10 +81,18 @@ public class AlertsFragment extends Fragment {
 
         viewModel.getVoltage().observe(getViewLifecycleOwner(), v -> {
             tvAlertVoltage.setText(String.format(Locale.getDefault(), "%.1f V", v));
-            if (v < 100) {
+            if (v <= 5.0) {
+                tvVoltageStatus.setText("OFFLINE");
+                tvVoltageStatus.setTextColor(0xFF9E9E9E);
+                tvVoltageStatus.setBackgroundColor(0x1A9E9E9E);
+            } else if (v <= 185.0) {
                 tvVoltageStatus.setText("CRITICAL");
                 tvVoltageStatus.setTextColor(0xFFFF5252);
                 tvVoltageStatus.setBackgroundColor(0x1AFF5252);
+            } else if (v <= 190.0) {
+                tvVoltageStatus.setText("WARNING");
+                tvVoltageStatus.setTextColor(0xFFFFA726);
+                tvVoltageStatus.setBackgroundColor(0x1AFFA726);
             } else {
                 tvVoltageStatus.setText("SAFE");
                 tvVoltageStatus.setTextColor(0xFF00E5CC);
@@ -91,8 +100,22 @@ public class AlertsFragment extends Fragment {
             }
         });
 
-        viewModel.getCurrentAmps().observe(getViewLifecycleOwner(), a -> 
-            tvAlertCurrent.setText(String.format(Locale.getDefault(), "%.2f A", a)));
+        viewModel.getCurrentAmps().observe(getViewLifecycleOwner(), a -> {
+            tvAlertCurrent.setText(String.format(Locale.getDefault(), "%.2f A", a));
+            if (a <= 0.05) {
+                tvCurrentStatus.setText("OFFLINE");
+                tvCurrentStatus.setTextColor(0xFF9E9E9E);
+                tvCurrentStatus.setBackgroundColor(0x1A9E9E9E);
+            } else if (a > 15.0) {
+                tvCurrentStatus.setText("HIGH");
+                tvCurrentStatus.setTextColor(0xFFFF5252);
+                tvCurrentStatus.setBackgroundColor(0x1AFF5252);
+            } else {
+                tvCurrentStatus.setText("STABLE");
+                tvCurrentStatus.setTextColor(0xFF00E5CC);
+                tvCurrentStatus.setBackgroundColor(0x1A00E5CC);
+            }
+        });
 
         viewModel.getActiveAlerts().observe(getViewLifecycleOwner(), this::updateAlertsUI);
         
@@ -108,23 +131,57 @@ public class AlertsFragment extends Fragment {
         llWarningAlerts.removeAllViews();
         llInfoAlerts.removeAllViews();
 
+        // Add Current System Electrical Conditions card to INFO section
+        View conditionsView = LayoutInflater.from(getContext()).inflate(R.layout.item_alert, null);
+        TextView tvTitle = conditionsView.findViewById(R.id.tvAlertTitle);
+        TextView tvMsg = conditionsView.findViewById(R.id.tvAlertMessage);
+        TextView tvTime = conditionsView.findViewById(R.id.tvAlertTime);
+        TextView btnAction = conditionsView.findViewById(R.id.btnAlertAction);
+        View indicator = conditionsView.findViewById(R.id.viewIndicator);
+        ImageView ivIcon = conditionsView.findViewById(R.id.ivAlertIcon);
+
+        tvTitle.setText("System Electrical Status");
+        Double v = viewModel.getVoltage().getValue();
+        Double a = viewModel.getCurrentAmps().getValue();
+        Double t = viewModel.getTemperature().getValue();
+        Integer h = viewModel.getHumidity().getValue();
+
+        String voltageState = (v == null || v <= 5) ? "Offline" : (v <= 185 ? "Critical Low (<185V)" : (v <= 190 ? "Low Voltage Warning" : "Safe"));
+        String currentStr = String.format(Locale.getDefault(), "%.2f A", (a != null ? a : 0.0));
+        String tempStr = String.format(Locale.getDefault(), "%.1f°C", (t != null ? t : 0.0));
+        int humVal = (h != null ? h : 0);
+
+        tvMsg.setText(String.format(Locale.getDefault(), "Voltage: %.1fV (%s) | Current: %s | Temp: %s, Humidity: %d%%", 
+                (v != null ? v : 0.0), voltageState, currentStr, tempStr, humVal));
+        tvTime.setText("Live Monitoring Active");
+        btnAction.setText("View Details");
+        indicator.setBackgroundColor(0xFF00E5CC);
+        if (ivIcon != null) ivIcon.setImageResource(R.drawable.ic_bolt);
+
+        btnAction.setOnClickListener(view -> {
+            CustomFloatingNavBar nav = getActivity() != null ? getActivity().findViewById(R.id.bottom_navigation) : null;
+            if (nav != null) nav.setSelectedItemId(R.id.nav_analytics);
+        });
+
+        llInfoAlerts.addView(conditionsView);
+
         int criticalCount = 0;
         int warningCount = 0;
 
         for (Alert alert : alerts) {
             View alertView = LayoutInflater.from(getContext()).inflate(R.layout.item_alert, null);
-            TextView tvTitle = alertView.findViewById(R.id.tvAlertTitle);
-            TextView tvMsg = alertView.findViewById(R.id.tvAlertMessage);
-            TextView tvTime = alertView.findViewById(R.id.tvAlertTime);
-            TextView btnAction = alertView.findViewById(R.id.btnAlertAction);
-            View indicator = alertView.findViewById(R.id.viewIndicator);
+            TextView tTitle = alertView.findViewById(R.id.tvAlertTitle);
+            TextView tMsg = alertView.findViewById(R.id.tvAlertMessage);
+            TextView tTime = alertView.findViewById(R.id.tvAlertTime);
+            TextView bAction = alertView.findViewById(R.id.btnAlertAction);
+            View ind = alertView.findViewById(R.id.viewIndicator);
 
-            tvTitle.setText(alert.getTitle());
-            tvMsg.setText(alert.getMessage());
-            tvTime.setText(alert.getTime());
-            btnAction.setText(alert.getActionText());
+            tTitle.setText(alert.getTitle());
+            tMsg.setText(alert.getMessage());
+            tTime.setText(alert.getTime());
+            bAction.setText(alert.getActionText());
 
-            btnAction.setOnClickListener(v -> {
+            bAction.setOnClickListener(view -> {
                 String action = alert.getActionText();
                 CustomFloatingNavBar nav = getActivity() != null ? getActivity().findViewById(R.id.bottom_navigation) : null;
                 if ("Kill All".equals(action)) {
@@ -139,15 +196,15 @@ public class AlertsFragment extends Fragment {
             });
 
             if (alert.getType() == Alert.Type.CRITICAL) {
-                indicator.setBackgroundColor(0xFFFF5252);
+                ind.setBackgroundColor(0xFFFF5252);
                 llCriticalAlerts.addView(alertView);
                 criticalCount++;
             } else if (alert.getType() == Alert.Type.WARNING) {
-                indicator.setBackgroundColor(0xFFFFC107);
+                ind.setBackgroundColor(0xFFFFC107);
                 llWarningAlerts.addView(alertView);
                 warningCount++;
             } else {
-                indicator.setBackgroundColor(0xFF00E5CC);
+                ind.setBackgroundColor(0xFF00E5CC);
                 llInfoAlerts.addView(alertView);
             }
         }
