@@ -3,6 +3,7 @@ package com.energy.volt;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -30,6 +31,8 @@ public class SplashActivity extends AppCompatActivity {
 
             Intent intent;
             if (isLoggedIn) {
+                Intent serviceIntent = new Intent(SplashActivity.this, MonitoringService.class);
+                startForegroundService(serviceIntent);
                 intent = new Intent(SplashActivity.this, DashboardActivity.class);
             } else {
                 intent = new Intent(SplashActivity.this, LoginActivity.class);

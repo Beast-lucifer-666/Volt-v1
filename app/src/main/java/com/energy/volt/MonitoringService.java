@@ -1,5 +1,6 @@
 package com.energy.volt;
 
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -10,6 +11,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.SystemClock;
+
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
 import com.energy.volt.R;
@@ -39,19 +42,49 @@ public class MonitoringService extends Service {
             return START_NOT_STICKY;
         }
 
+        Intent notificationIntent = new Intent(this, DashboardActivity.class);
+        PendingIntent pendingIntent = PendingIntent.getActivity(this, 0, notificationIntent,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+
         Notification notification = new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setContentTitle("Home Monitoring Active")
-                .setContentText("Monitoring power safety in background")
+                .setContentTitle("Volt Home Energy Guard")
+                .setContentText("Monitoring power safety & voltage in background")
                 .setSmallIcon(R.drawable.ic_bolt)
+                .setContentIntent(pendingIntent)
+                .setOngoing(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .build();
 
         startForeground(1, notification);
         
         // Use EnergyRepository as the source of truth for voltage
-        repository.voltage.observeForever(voltageObserver);
+        if (repository != null) {
+            repository.voltage.removeObserver(voltageObserver);
+            repository.voltage.observeForever(voltageObserver);
+        }
 
         return START_STICKY;
+    }
+
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        super.onTaskRemoved(rootIntent);
+        if (isUserLoggedIn()) {
+            Intent restartServiceIntent = new Intent(getApplicationContext(), this.getClass());
+            restartServiceIntent.setPackage(getPackageName());
+            PendingIntent restartServicePendingIntent = PendingIntent.getService(
+                    getApplicationContext(), 1, restartServiceIntent,
+                    PendingIntent.FLAG_ONE_SHOT | PendingIntent.FLAG_IMMUTABLE
+            );
+            AlarmManager alarmService = (AlarmManager) getApplicationContext().getSystemService(Context.ALARM_SERVICE);
+            if (alarmService != null) {
+                alarmService.set(
+                        AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                        SystemClock.elapsedRealtime() + 1500,
+                        restartServicePendingIntent
+                );
+            }
+        }
     }
 
     private boolean isUserLoggedIn() {

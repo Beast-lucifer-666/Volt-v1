@@ -1,9 +1,12 @@
 package com.energy.volt.feature.dashboard;
 
+import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
@@ -34,6 +37,16 @@ public class DashboardActivity extends AppCompatActivity {
         getWindow().setNavigationBarContrastEnforced(false);
 
         setContentView(R.layout.activity_dashboard);
+
+        // Start background monitoring service & ensure notifications permission on Android 13+
+        Intent serviceIntent = new Intent(this, MonitoringService.class);
+        startForegroundService(serviceIntent);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 101);
+            }
+        }
 
         CustomFloatingNavBar bottomNav = findViewById(R.id.bottom_navigation);
         View navContainer = findViewById(R.id.bottom_navigation_container);
